@@ -1,92 +1,94 @@
-
 ---
-title: "Data Cleaning"
-output: html_document
+title: "11 - Data Cleaning"
+author: "Team 3"
+date: "2026-12-06"
+output:
+  pdf_document: default
+  html_document: default
 ---
 
-```{r setup, include=FALSE}
-knitr::opts_chunk$set(echo = TRUE)
+This file reads the World Bank data in `data/`, keeps only real countries, and saves
+the result in `12_DataSaving.RData`.
+
+```{r setup, message=FALSE}
+source("00_requirements.R")
+source("01_funct_DataCleaning.R")
 ```
 
-## Loading the Data
+## 1. Read the data
 
-First, we load the dataset that we will use for our project.
+* `WB_WDI_SE_XPD_TOTL_GD_ZS_WIDEF.csv`: government education spending, % of GDP
+* `WB_GDP_per_capita.csv`: GDP per capita in constant US dollars (inflation removed)
+* `WB_investment_pct_gdp.csv`: investment, % of GDP
+* `WB_population_growth.csv`: population growth, %
+* `WB_country_metadata.csv`: the region of each country
 
-```{r}
-# Load the original World Bank dataset
-data <- read.csv("WB_WDI_SE_XPD_TOTL_GD_ZS_WIDEF.csv")
+```{r read}
+edu_raw    <- read.csv("data/WB_WDI_SE_XPD_TOTL_GD_ZS_WIDEF.csv")
+gdp_raw    <- read_wb("data/WB_GDP_per_capita.csv")
+invest_raw <- read_wb("data/WB_investment_pct_gdp.csv")
+pop_raw    <- read_wb("data/WB_population_growth.csv")
+meta       <- read.csv("data/WB_country_metadata.csv")
 
-# Check the original data
-dim(data)
-summary(data$X2020)
-
-# Create cleaned dataset
-clean_data <- data
-
-# Remove duplicate rows
-clean_data <- unique(clean_data)
-
-# Check available observations for 2020
-sum(!is.na(clean_data$X2020))
-
-# Save cleaned dataset
-save(clean_data, file = "12_DataSaving.RData")
+dim(edu_raw)
+dim(gdp_raw)
 ```
 
-## Checking for Missing Values
+## 2. Keep only real countries
 
-We check if there are any missing values in our dataset.
+Some rows are groups of countries, such as "World" or "Euro area". These rows have
+no region, so we keep only the rows that have a region. We also keep only countries
+that are in the education spending file.
 
-```{r}
-# Count missing values in each column
-colSums(is.na(data))
-
-# Check the number of rows and columns
-dim(data)
+```{r countries}
+meta  <- filter(meta, Region != "")
+codes <- meta[["Country.Code"]]
+codes <- codes[codes %in% edu_raw[["REF_AREA"]]]
+length(codes)   # number of countries
 ```
 
-## Removing Missing Values
+We keep the same countries in every file, sorted by country code, so that row 1 is
+the same country in every file.
 
-We remove rows with missing values so they do not affect our analysis.
+```{r filter}
+edu <- edu_raw %>%
+  filter(REF_AREA %in% codes) %>%
+  arrange(REF_AREA) %>%
+  select_country_years()
 
-```{r}
-# Remove rows with missing values
-clean_data <- na.omit(data)
+gdp <- gdp_raw %>%
+  filter(Country.Code %in% codes) %>%
+  arrange(Country.Code) %>%
+  select(Country.Code, X2010, X2019)
 
-# Check the new dimensions
-dim(clean_data)
+invest <- invest_raw %>%
+  filter(Country.Code %in% codes) %>%
+  arrange(Country.Code) %>%
+  select(Country.Code, X2010:X2019)
+
+pop <- pop_raw %>%
+  filter(Country.Code %in% codes) %>%
+  arrange(Country.Code) %>%
+  select(Country.Code, X2010:X2019)
+
+## Check: the countries are in the same order in every file (0 = no differences)
+sum(edu[["Code"]] != gdp[["Country.Code"]])
+sum(edu[["Code"]] != invest[["Country.Code"]])
+sum(edu[["Code"]] != pop[["Country.Code"]])
 ```
 
-## Checking for Duplicates
+## 3. Check the education spending values
 
-Next, we check for duplicate rows and remove them if needed.
-
-```{r}
-# Count duplicate rows
-sum(duplicated(clean_data))
-
-# Remove duplicates
-clean_data <- unique(clean_data)
+```{r check}
+head(edu)
+summary(unlist(edu[, 3:12]))
 ```
 
-## Checking Variable Types
+Most values are between about 3% and 5% of GDP. Many values are missing, because
+not every country reports every year.
 
-We check the types of variables to make sure the data is in the correct format.
+## 4. Save
 
-```{r}
-# Look at the structure of cleaned data
-str(clean_data)
-
-# Summary of the cleaned data
-summary(clean_data)
+```{r save}
+save(edu, gdp, invest, pop, file = "12_DataSaving.RData")
 ```
-
-## Saving the Cleaned Data
-
-Finally, we save the cleaned dataset so we can use it for the next part of our analysis.
-
-```{r}
-# Save cleaned data
-save(clean_data, file = "12_DataSaving.RData")
-```
-
