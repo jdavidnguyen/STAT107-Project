@@ -1,70 +1,97 @@
-
 ---
-title: "Data Processing"
-output: html_document
+title: "21 - Data Processing"
+author: "Team 3"
+date: "2026-12-06"
+output:
+  pdf_document: default
+  html_document: default
 ---
 
-```{r setup, include=FALSE}
-knitr::opts_chunk$set(echo = TRUE)
-```
+This file loads `12_DataSaving.RData`, builds one data set with one row per country,
+and saves it in `22_DataSaving.RData`.
 
-## Loading Cleaned Data
-
-We load the dataset that we cleaned in the previous file.
-
-```{r}
-# Load the cleaned dataset
-load("13_DataSaving.RData")
-
-# Create processed dataset
-processed_data <- clean_data
-
-# Save processed data
-save(processed_data, file = "22_DataSaving.RData")
-```
-
-## Exploring the Data
-
-We look at the variables and basic statistics to understand our dataset.
-
-```{r}
-# Check the structure
-str(clean_data)
-
-# Get summary statistics
-summary(clean_data)
-
-# Check the number of observations
-nrow(clean_data)
-```
-
-## Processing the Data
-
-We create a copy of the cleaned dataset to use for our analysis.
-
-```{r}
-# Load cleaned dataset
+```{r setup, message=FALSE}
+source("00_requirements.R")
+source("01_funct_DataCleaning.R")
+source("03_funct_ProjectFunctions.R")
 load("12_DataSaving.RData")
-
-# Create processed dataset
-processed_data <- clean_data
-
-# Check the number of observations
-nrow(processed_data)
-
-# Check available data for 2020
-sum(!is.na(processed_data$X2020))
-
-# Save processed dataset
-save(processed_data, file = "22_DataSaving.RData")
 ```
 
-## Saving Processed Data
+## 1. Timing of the variables
 
-We save our processed dataset so we can use it to create graphs.
+* **Education spending:** average % of GDP over 2000-2009. It is measured *before*
+  the growth period.
+* **Growth (the outcome):** average yearly growth of GDP per capita from 2010 to 2019.
+  We stop in 2019 so that COVID-19 does not affect the results.
+* **Initial income:** log of GDP per capita in 2010.
+* **Controls:** average investment and population growth over 2010-2019.
 
-```{r}
-# Save processed data
-save(processed_data, file = "22_DataSaving.RData")
+Education spending is a share of GDP, so it is not affected by inflation or by the
+currency of each country. GDP per capita is in constant dollars, so inflation is
+already removed.
+
+## 2. One row per country
+
+```{r build}
+countries <- data.frame(
+  country        = edu[["Country"]],
+  code           = edu[["Code"]],
+  edu_pct_gdp    = average_years(edu, 2000:2009),
+  edu_years      = count_years(edu, 2000:2009),
+  gdp_pc_2010    = gdp[["X2010"]],
+  gdp_pc_2019    = gdp[["X2019"]],
+  invest_pct_gdp = average_years(invest, 2010:2019),
+  invest_years   = count_years(invest, 2010:2019),
+  pop_growth     = average_years(pop, 2010:2019),
+  pop_years      = count_years(pop, 2010:2019))
+nrow(countries)
 ```
 
+## 3. Keep countries with enough data
+
+We need at least 3 years of education data, GDP per capita in 2010 and 2019, and at
+least 5 years of investment and population data.
+
+```{r enough-data}
+countries <- filter(countries,
+                    edu_years >= 3,
+                    !is.na(gdp_pc_2010), !is.na(gdp_pc_2019),
+                    invest_years >= 5, pop_years >= 5)
+nrow(countries)   # countries in the analysis
+sum(is.na(countries))   # 0 = no missing values left
+```
+
+## 4. New variables
+
+* `growth_pc`: average yearly growth of GDP per capita, 2010-2019.
+* `log_gdp0`: log of GDP per capita in 2010.
+* `low_income0`: whether GDP per capita in 2010 was below the median.
+* `high_growth`: 1 if growth was above the median, 0 otherwise (for logistic regression).
+* `spend_group`: low (under 3% of GDP), middle (3-5%) or high (over 5%) education spending.
+
+```{r new-variables}
+countries <- mutate(countries,
+  growth_pc   = annualized_growth(gdp_pc_2010, gdp_pc_2019, 9),
+  log_gdp0    = log(gdp_pc_2010),
+  low_income0 = ifelse(gdp_pc_2010 < median(gdp_pc_2010),
+                       "Lower initial income", "Higher initial income"),
+  high_growth = ifelse(growth_pc > median(growth_pc), 1, 0),
+  spend_group = ifelse(edu_pct_gdp < 3, "Low (under 3%)",
+                       ifelse(edu_pct_gdp < 5, "Middle (3-5%)", "High (over 5%)")))
+
+## Put the groups in order for plots and models
+countries[["spend_group"]] <- factor(countries[["spend_group"]],
+                                levels = c("Low (under 3%)", "Middle (3-5%)", "High (over 5%)"))
+countries[["low_income0"]] <- factor(countries[["low_income0"]],
+                                levels = c("Higher initial income", "Lower initial income"))
+
+head(countries)
+summary(countries[, c("edu_pct_gdp", "growth_pc", "gdp_pc_2010",
+                      "invest_pct_gdp", "pop_growth")])
+```
+
+## 5. Save
+
+```{r save}
+save(countries, file = "22_DataSaving.RData")
+```
