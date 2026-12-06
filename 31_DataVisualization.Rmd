@@ -1,95 +1,124 @@
-
 ---
-title: "Data Visualization"
-output: html_document
+title: "31 - Data Visualization"
+author: "Team 3"
+date: "2026-12-06"
+output:
+  pdf_document: default
+  html_document: default
 ---
 
-```{r setup, include=FALSE}
-knitr::opts_chunk$set(echo = TRUE)
-```
+Plots and summaries of the cross-country data (one point per country).
+Input: `22_DataSaving.RData`.
 
-## Loading Processed Data
-
-We load our processed dataset to create visualizations.
-
-```{r}
-# Load the processed dataset
+```{r setup, message=FALSE}
+source("00_requirements.R")
+source("02_funct_Plots.R")
 load("22_DataSaving.RData")
-
-# Get the 2020 values
-education_2020 <- processed_data$X2020
-
-# Remove missing values
-education_2020 <- education_2020[!is.na(education_2020)]
-
-# Check the number of values
-length(education_2020)
-
-# Create histogram
-hist(education_2020,
-     main = "Education Expenditure in 2020",
-     xlab = "Education Expenditure (% of GDP)",
-     ylab = "Frequency",
-     col = "lightblue",
-     breaks = 10)
 ```
 
-## Summary Statistics
+## 1. Numerical summaries
 
-We start by looking at the summary statistics.
-
-```{r}
-# Summary of the dataset
-summary(processed_data)
+```{r summary}
+summary(countries[, c("edu_pct_gdp", "growth_pc", "gdp_pc_2010",
+                      "invest_pct_gdp", "pop_growth")])
 ```
 
-## Histogram
+## 2. Distributions of the two main variables
 
-We create a histogram to look at the distribution of a numerical variable.
-
-```{r}
-# Load processed dataset
-load("22_DataSaving.RData")
-
-# Get education expenditure for 2020
-education_2020 <- processed_data$X2020
-
-# Remove missing values
-education_2020 <- education_2020[!is.na(education_2020)]
-
-# Check available observations
-length(education_2020)
-
-# Create histogram
-hist(education_2020,
-     main = "Education Expenditure in 2020",
-     xlab = "Education Expenditure (% of GDP)",
-     ylab = "Frequency",
-     col = "lightblue",
-     breaks = 10)
+```{r hist, fig.height=3.5, fig.width=8}
+par(mfrow = c(1, 2))
+hist(countries[["edu_pct_gdp"]], breaks = 20, col = cbPalette[6],
+     main = "Education Spending",
+     xlab = "2000-2009 average (% of GDP)", ylab = "Number of countries")
+hist(countries[["growth_pc"]], breaks = 20, col = cbPalette[6],
+     main = "GDP per Capita Growth",
+     xlab = "2010-2019 (% per year)", ylab = "Number of countries")
 ```
 
-The histogram helps us understand how the values are distributed. We can use it to identify patterns and possible outliers.
+**Interpretation.** Education spending is centered around 4% of GDP (median 4.1%), with three countries above 9% (Lesotho, Cuba and Botswana). Growth is mostly between 0% and 5% per year (median 1.9%). 19 countries shrank, and Venezuela (-9.5% per year) is far below all the others.
 
-## Boxplot
+## 3. Do high-spending countries grow faster?
 
-We create a boxplot to look at the spread of the data.
+```{r box, fig.height=4}
+boxplot(countries[["growth_pc"]] ~ countries[["spend_group"]],
+        col = cbPalette[3],
+        xlab = "Education spending, 2000-2009",
+        ylab = "GDP per capita growth (% per year)",
+        main = "Growth by Education Spending Group")
+abline(h = 0, lty = 2, col = "gray")
 
-```{r}
-# Create boxplot for 2020
-boxplot(education_2020,
-        main = "Education Expenditure in 2020",
-        ylab = "Education Expenditure (% of GDP)",
-        col = "lightgreen")
+countries %>%
+  group_by(spend_group) %>%
+  summarise(n = n(), median_growth = median(growth_pc), mean_growth = mean(growth_pc))
 ```
 
-The boxplot helps us look at the median, spread, and possible outliers in the dataset.
+**Interpretation.** If spending more on education went together with faster growth, the boxes would rise from left to right. They do not: the median growth is 1.9%, 2.0% and 1.8% per year for low, middle and high spenders, and the spread inside each group is much larger than the differences between the groups.
 
-```{r}
-# Count available observations
-sum(!is.na(processed_data$X2020))
+## 4. Education spending vs. later growth
 
-# Check summary statistics
-summary(processed_data$X2020)
+```{r scatter, fig.height=5}
+## Orange = lower initial income, blue = higher initial income
+group_col <- ifelse(countries[["low_income0"]] == "Lower initial income",
+                    cbPalette[2], cbPalette[6])
+plot_scatter(countries[["edu_pct_gdp"]], countries[["growth_pc"]],
+             xlab = "Education spending, 2000-2009 average (% of GDP)",
+             ylab = "GDP per capita growth, 2010-2019 (% per year)",
+             main = "Education Spending vs. Later Growth",
+             col = group_col)
+abline(h = 0, lty = 2, col = "gray")
+legend(x = "bottomright",
+       legend = c("Higher initial income", "Lower initial income"),
+       col = cbPalette[c(6, 2)], pch = 19, cex = 0.8)
+cor(countries[["edu_pct_gdp"]], countries[["growth_pc"]])
 ```
 
+**Interpretation.** The least squares line is flat (correlation 0.00). Fast- and slow-growing countries appear at every level of spending. This plot does not account for initial income or the other controls; that is done with the regression models in `41_Analysis.Rmd`.
+
+## 5. Education compared with the control variables
+
+```{r panels, fig.height=6, fig.width=7}
+par(mfrow = c(2, 2))
+plot_scatter(countries[["edu_pct_gdp"]], countries[["growth_pc"]],
+             "Education spending (% of GDP)", "Growth (% per year)")
+plot_scatter(countries[["log_gdp0"]], countries[["growth_pc"]],
+             "Log GDP per capita, 2010", "Growth (% per year)")
+plot_scatter(countries[["invest_pct_gdp"]], countries[["growth_pc"]],
+             "Investment (% of GDP)", "Growth (% per year)")
+plot_scatter(countries[["pop_growth"]], countries[["growth_pc"]],
+             "Population growth (%)", "Growth (% per year)")
+```
+
+**Interpretation.** Education spending is the only one of the four predictors with no slope. Countries that were poorer in 2010 grew faster (negative slope for log GDP per capita), countries that invested more grew faster, and countries with faster population growth grew more slowly per person.
+
+## 6. How the variables relate to each other
+
+```{r pairs, fig.height=6, fig.width=6}
+numeric_var <- c("growth_pc", "edu_pct_gdp", "log_gdp0", "invest_pct_gdp", "pop_growth")
+pairs(countries[, numeric_var], col = cbPalette[6], pch = 19, cex = 0.5)
+round(cor(countries[, numeric_var]), 2)
+```
+
+**Interpretation.** The predictors are only weakly correlated with each other (all correlations between -0.33 and 0.29), so each one adds different information to the regression model.
+
+## 7. Lower vs. higher initial income
+
+```{r groups, fig.height=5}
+lower  <- filter(countries, low_income0 == "Lower initial income")
+higher <- filter(countries, low_income0 == "Higher initial income")
+mod_lower  <- lm(growth_pc ~ edu_pct_gdp, data = lower)
+mod_higher <- lm(growth_pc ~ edu_pct_gdp, data = higher)
+
+plot(countries[["edu_pct_gdp"]], countries[["growth_pc"]], pch = 19, col = group_col,
+     xlab = "Education spending, 2000-2009 average (% of GDP)",
+     ylab = "GDP per capita growth, 2010-2019 (% per year)",
+     main = "Lower vs. Higher Initial Income")
+abline(a = mod_higher[["coefficients"]][1], b = mod_higher[["coefficients"]][2],
+       col = cbPalette[6], lwd = 2)
+abline(a = mod_lower[["coefficients"]][1], b = mod_lower[["coefficients"]][2],
+       col = cbPalette[2], lwd = 2)
+legend(x = "bottomright",
+       legend = c("Higher initial income", "Lower initial income"),
+       col = cbPalette[c(6, 2)], pch = 19, lwd = 2, cex = 0.8)
+```
+
+**Interpretation.** The two lines are both close to flat: slightly upward for higher-income countries (slope 0.15) and slightly downward for lower-income countries (slope -0.04). There is no clear sign that education spending matters more in poorer countries.
