@@ -23,59 +23,43 @@ make_data_long <- function(wide_df) {
   return(long_df)
 }
 
-#' Load and standardize a single dataset file
+#' Load and clean a single CSV dataset
 #'
-#' Reads a CSV or Excel file using a relative path, attaches a dataset label,
-#' optionally keeps selected columns, and removes rows with missing values in
-#' key variables.
+#' Reads a CSV file using a relative path, checks optional column filtering and
+#' missing-value removal, and attaches a `source_dataset` label.
 #'
-#' @param file_path Character string giving the relative path to the data file
-#'   (for example, "data/dataset_1.csv").
-#' @param dataset_label Character string identifying which dataset the rows
-#'   came from (for example, "dataset_1").
-#' @param keep_cols Optional character vector of column names to keep. If NULL,
-#'   all columns are kept.
-#' @param drop_na_cols Optional character vector of column names checked for
-#'   missing values (NA). Rows with NA in these columns are removed.
-#' @param sheet Optional sheet name or index when reading an .xlsx file.
+#' @param file_path Character string giving the relative path to the CSV file
+#'   (for example, "data/city_a.csv").
+#' @param dataset_label Character string identifying this dataset in
+#'   `source_dataset` and in the returned list.
+#' @param keep_cols Optional character vector of column names to retain.
+#' @param drop_na_cols Optional character vector of column names checked for NA.
 #'
 #' @return A cleaned data.frame with a `source_dataset` column.
-load_and_clean_dataset <- function(file_path,
-                                   dataset_label,
-                                   keep_cols = NULL,
-                                   drop_na_cols = NULL,
-                                   sheet = 1) {
+load_clean_csv <- function(file_path,
+                           dataset_label,
+                           keep_cols = NULL,
+                           drop_na_cols = NULL) {
   if (!file.exists(file_path)) {
-    stop("File not found: ", file_path)
+    stop("CSV file not found: ", file_path)
   }
   
-  ext <- tolower(tools::file_ext(file_path))
+  # Read CSV with a clear, reproducible call
+  df <- utils::read.csv(file_path, stringsAsFactors = FALSE)
   
-  # Read data based on file extension
-  df <- if (ext == "csv") {
-    utils::read.csv(file_path, stringsAsFactors = FALSE)
-  } else if (ext %in% c("xlsx", "xls")) {
-    if (!requireNamespace("readxl", quietly = TRUE)) {
-      stop("Package 'readxl' is required to read Excel files.")
-    }
-    as.data.frame(readxl::read_excel(file_path, sheet = sheet))
-  } else {
-    stop("Unsupported file extension '", ext, "' for file: ", file_path)
-  }
-  
-  # Optionally restrict to columns needed for the analysis
+  # Keep only requested columns if specified
   if (!is.null(keep_cols)) {
     missing_cols <- setdiff(keep_cols, names(df))
     if (length(missing_cols) > 0) {
       stop(
-        "Missing expected columns in ", file_path, ": ",
+        "Missing columns in ", file_path, ": ",
         paste(missing_cols, collapse = ", ")
       )
     }
     df <- df[, keep_cols, drop = FALSE]
   }
   
-  # Optionally drop rows with missing values in specified columns
+  # Drop rows with missing values in specified columns
   if (!is.null(drop_na_cols)) {
     missing_na_cols <- setdiff(drop_na_cols, names(df))
     if (length(missing_na_cols) > 0) {
@@ -84,116 +68,39 @@ load_and_clean_dataset <- function(file_path,
         paste(missing_na_cols, collapse = ", ")
       )
     }
-    complete_rows <- stats::complete.cases(df[, drop_na_cols, drop = FALSE])
-    df <- df[complete_rows, , drop = FALSE]
+    df <- df[stats::complete.cases(df[, drop_na_cols, drop = FALSE]), , drop = FALSE]
   }
   
-  # Tag each row with its dataset source
   df$source_dataset <- dataset_label
   rownames(df) <- NULL
   
   return(df)
 }
 
-#' Load and standardize a single dataset file
+#' Load and clean multiple CSV datasets from a named path vector
 #'
-#' Reads a CSV or Excel file using a relative path, attaches a dataset label,
-#' optionally keeps selected columns, and removes rows with missing values in
-#' key variables.
+#' @param csv_paths Named character vector where names are dataset labels and
+#'   values are relative paths to CSV files.
+#' @param keep_cols Optional character vector of column names to retain.
+#' @param drop_na_cols Optional character vector of column names checked for NA.
 #'
-#' @param file_path Character string giving the relative path to the data file
-#'   (for example, "data/dataset_1.csv").
-#' @param dataset_label Character string identifying which dataset the rows
-#'   came from (for example, "dataset_1").
-#' @param keep_cols Optional character vector of column names to keep. If NULL,
-#'   all columns are kept.
-#' @param drop_na_cols Optional character vector of column names checked for
-#'   missing values (NA). Rows with NA in these columns are removed.
-#' @param sheet Optional sheet name or index when reading an .xlsx file.
-#'
-#' @return A cleaned data.frame with a `source_dataset` column.
-load_and_clean_dataset <- function(file_path,
-                                   dataset_label,
-                                   keep_cols = NULL,
-                                   drop_na_cols = NULL,
-                                   sheet = 1) {
-  if (!file.exists(file_path)) {
-    stop("File not found: ", file_path)
+#' @return A named list of cleaned data.frame objects.
+clean_multiple_csvs <- function(csv_paths,
+                                keep_cols = NULL,
+                                drop_na_cols = NULL) {
+  if (is.null(names(csv_paths)) || any(names(csv_paths) == "")) {
+    stop("`csv_paths` must be a named character vector.")
   }
   
-  ext <- tolower(tools::file_ext(file_path))
-  
-  # Read data based on file extension
-  df <- if (ext == "csv") {
-    utils::read.csv(file_path, stringsAsFactors = FALSE)
-  } else if (ext %in% c("xlsx", "xls")) {
-    if (!requireNamespace("readxl", quietly = TRUE)) {
-      stop("Package 'readxl' is required to read Excel files.")
-    }
-    as.data.frame(readxl::read_excel(file_path, sheet = sheet))
-  } else {
-    stop("Unsupported file extension '", ext, "' for file: ", file_path)
-  }
-  
-  # Optionally restrict to columns needed for the analysis
-  if (!is.null(keep_cols)) {
-    missing_cols <- setdiff(keep_cols, names(df))
-    if (length(missing_cols) > 0) {
-      stop(
-        "Missing expected columns in ", file_path, ": ",
-        paste(missing_cols, collapse = ", ")
-      )
-    }
-    df <- df[, keep_cols, drop = FALSE]
-  }
-  
-  # Optionally drop rows with missing values in specified columns
-  if (!is.null(drop_na_cols)) {
-    missing_na_cols <- setdiff(drop_na_cols, names(df))
-    if (length(missing_na_cols) > 0) {
-      stop(
-        "Missing drop_na_cols in ", file_path, ": ",
-        paste(missing_na_cols, collapse = ", ")
-      )
-    }
-    complete_rows <- stats::complete.cases(df[, drop_na_cols, drop = FALSE])
-    df <- df[complete_rows, , drop = FALSE]
-  }
-  
-  # Tag each row with its dataset source
-  df$source_dataset <- dataset_label
-  rownames(df) <- NULL
-  
-  return(df)
-}
-
-# Load and clean multiple datasets at once
-#
-# Applies `load_and_clean_dataset()` across a named character vector of file
-# paths and returns a named list of cleaned data.frames.
-#
-# @param file_map Named character vector where names are dataset labels and
-#   values are relative file paths.
-# @param keep_cols Optional character vector of column names to keep.
-# @param drop_na_cols Optional character vector of column names checked for NA.
-#
-# @return A named list of cleaned data.frame objects.
-clean_multiple_datasets <- function(file_map,
-                                    keep_cols = NULL,
-                                    drop_na_cols = NULL) {
-  if (is.null(names(file_map)) || any(names(file_map) == "")) {
-    stop("`file_map` must be a named character vector (e.g., c(ds1 = 'data/a.csv')).")
-  }
-  
-  cleaned_list <- lapply(names(file_map), function(label) {
-    load_and_clean_dataset(
-      file_path = file_map[[label]],
+  out <- lapply(names(csv_paths), function(label) {
+    load_clean_csv(
+      file_path = csv_paths[[label]],
       dataset_label = label,
       keep_cols = keep_cols,
       drop_na_cols = drop_na_cols
     )
   })
   
-  names(cleaned_list) <- names(file_map)
-  return(cleaned_list)
+  names(out) <- names(csv_paths)
+  return(out)
 }
