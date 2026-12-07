@@ -33,18 +33,56 @@ already removed.
 ## 2. One row per country
 
 ```{r build}
+source("00_requirements.R")
+source("01_funct_DataCleaning.R")
+source("03_funct_ProjectFunctions.R")
+load("12_DataSaving.RData")
+
+length(average_years(edu, 2010:2019))
+length(count_years(edu, 2010:2019))
+
+# Check `names(edu)` to confirm `REF_AREA` is the code column
+names(edu)
+
+edu_code <- if ("Code" %in% names(edu)) edu[["Code"]] else edu[["REF_AREA"]]
+length(edu_code) # Should be 203
+
+country_lookup <- stats::setNames(meta_raw[["TableName"]], meta_raw[["Country.Code"]])
+country_names  <- unname(country_lookup[edu_code])
+length(country_names) # Should be 203
+
+# Check if gdp_raw exists and has X2010 / X2019
+if (exists("gdp_raw")) {
+  print(head(names(gdp_raw), 15))
+}
+
+# Build `countries` using available columns
 countries <- data.frame(
-  country        = edu[["Country"]],
-  code           = edu[["Code"]],
-  edu_pct_gdp    = average_years(edu, 2000:2009),
-  edu_years      = count_years(edu, 2000:2009),
-  gdp_pc_2010    = gdp[["X2010"]],
-  gdp_pc_2019    = gdp[["X2019"]],
+  country        = country_names,
+  code           = edu_code,
+  edu_pct_gdp    = average_years(edu, 2010:2019),
+  edu_years      = count_years(edu, 2010:2019),
+  gdp_pc_1970    = as.numeric(gdp[["X1970"]]),
+  gdp_pc_2025    = as.numeric(gdp[["X2025"]]),
   invest_pct_gdp = average_years(invest, 2010:2019),
   invest_years   = count_years(invest, 2010:2019),
   pop_growth     = average_years(pop, 2010:2019),
-  pop_years      = count_years(pop, 2010:2019))
+  pop_years      = count_years(pop, 2010:2019),
+  stringsAsFactors = FALSE
+)
+
+# Inspect missing values across all columns
+data.frame(
+  column     = names(countries),
+  na_count   = as.integer(colSums(is.na(countries))),
+  na_percent = round(100 * colMeans(is.na(countries)), 1),
+  row.names  = NULL
+)
+
 nrow(countries)
+head(countries, 5)
+
+save(countries, file = "22_DataSaving.RData")
 ```
 
 ## 3. Keep countries with enough data
@@ -53,12 +91,17 @@ We need at least 3 years of education data, GDP per capita in 2010 and 2019, and
 least 5 years of investment and population data.
 
 ```{r enough-data}
-countries <- filter(countries,
-                    edu_years >= 3,
-                    !is.na(gdp_pc_2010), !is.na(gdp_pc_2019),
-                    invest_years >= 5, pop_years >= 5)
-nrow(countries)   # countries in the analysis
-sum(is.na(countries))   # 0 = no missing values left
+countries <- dplyr::filter(
+  countries,
+  edu_years >= 3,
+  !is.na(gdp_pc_1970),
+  !is.na(gdp_pc_2025),
+  invest_years >= 5,
+  pop_years >= 5
+)
+
+nrow(countries)        # countries remaining in the analysis
+sum(is.na(countries))  # 0 = no missing values left in the filtered data
 ```
 
 ## 4. New variables
@@ -70,24 +113,46 @@ sum(is.na(countries))   # 0 = no missing values left
 * `spend_group`: low (under 3% of GDP), middle (3-5%) or high (over 5%) education spending.
 
 ```{r new-variables}
-countries <- mutate(countries,
-  growth_pc   = annualized_growth(gdp_pc_2010, gdp_pc_2019, 9),
-  log_gdp0    = log(gdp_pc_2010),
-  low_income0 = ifelse(gdp_pc_2010 < median(gdp_pc_2010),
-                       "Lower initial income", "Higher initial income"),
-  high_growth = ifelse(growth_pc > median(growth_pc), 1, 0),
-  spend_group = ifelse(edu_pct_gdp < 3, "Low (under 3%)",
-                       ifelse(edu_pct_gdp < 5, "Middle (3-5%)", "High (over 5%)")))
+countries <- dplyr::mutate(
+  countries,
+  growth_pc   = annualized_growth(gdp_pc_1970, gdp_pc_2025, 55),
+  log_gdp0    = log(gdp_pc_1970),
+  low_income0 = ifelse(
+    gdp_pc_1970 < stats::median(gdp_pc_1970, na.rm = TRUE),
+    "Lower initial income",
+    "Higher initial income"
+  ),
+  high_growth = ifelse(
+    growth_pc > stats::median(growth_pc, na.rm = TRUE),
+    1,
+    0
+  ),
+  spend_group = ifelse(
+    edu_pct_gdp < 3,
+    "Low (under 3%)",
+    ifelse(edu_pct_gdp < 5, "Middle (3-5%)", "High (over 5%)")
+  )
+)
 
 ## Put the groups in order for plots and models
-countries[["spend_group"]] <- factor(countries[["spend_group"]],
-                                levels = c("Low (under 3%)", "Middle (3-5%)", "High (over 5%)"))
-countries[["low_income0"]] <- factor(countries[["low_income0"]],
-                                levels = c("Higher initial income", "Lower initial income"))
+countries[["spend_group"]] <- factor(
+  countries[["spend_group"]],
+  levels = c("Low (under 3%)", "Middle (3-5%)", "High (over 5%)")
+)
+countries[["low_income0"]] <- factor(
+  countries[["low_income0"]],
+  levels = c("Higher initial income", "Lower initial income")
+)
 
 head(countries)
-summary(countries[, c("edu_pct_gdp", "growth_pc", "gdp_pc_2010",
-                      "invest_pct_gdp", "pop_growth")])
+summary(countries[, c(
+  "edu_pct_gdp",
+  "growth_pc",
+  "gdp_pc_1970",
+  "gdp_pc_2025",
+  "invest_pct_gdp",
+  "pop_growth"
+)])
 ```
 
 ## 5. Save
