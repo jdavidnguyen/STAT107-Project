@@ -16,11 +16,18 @@ source("02_funct_Plots.R")
 load("22_DataSaving.RData")
 ```
 
-## 1. Numerical summaries
+## 1. Variables
 
-```{r summary}
-summary(countries[, c("edu_pct_gdp", "growth_pc", "gdp_pc_2010",
-                      "invest_pct_gdp", "pop_growth")])
+```{r variables}
+analysis_df <- dplyr::filter(
+  countries,
+  !is.na(edu_pct_gdp),
+  !is.na(growth_pc),
+  !is.na(invest_pct_gdp),
+  !is.na(pop_growth),
+  !is.na(log_gdp0),
+  !is.na(high_growth)
+)
 ```
 
 ## 2. Distributions of the two main variables
@@ -90,15 +97,30 @@ plot_scatter(countries[["pop_growth"]], countries[["growth_pc"]],
 
 **Interpretation.** Education spending is the only one of the four predictors with no slope. Countries that were poorer in 2010 grew faster (negative slope for log GDP per capita), countries that invested more grew faster, and countries with faster population growth grew more slowly per person.
 
-## 6. How the variables relate to each other
+## 6. Logistic Regression Model
 
 ```{r pairs, fig.height=6, fig.width=6}
-numeric_var <- c("growth_pc", "edu_pct_gdp", "log_gdp0", "invest_pct_gdp", "pop_growth")
-pairs(countries[, numeric_var], col = cbPalette[6], pch = 19, cex = 0.5)
-round(cor(countries[, numeric_var]), 2)
-```
+# Logistic regression: probability of above-median growth
+logit_mod <- stats::glm(
+  high_growth ~ edu_pct_gdp + log_gdp0 + invest_pct_gdp + pop_growth,
+  data   = analysis_df,
+  family = stats::binomial(link = "logit")
+)
 
-**Interpretation.** The predictors are only weakly correlated with each other (all correlations between -0.33 and 0.29), so each one adds different information to the regression model.
+summary(logit_mod)
+
+# Odds ratios (values > 1 mean higher odds of high_growth)
+exp(stats::coef(logit_mod))
+
+# 95% confidence intervals for odds ratios
+exp(stats::confint(logit_mod))
+
+# Predicted probabilities & basic classification check
+pred_prob  <- stats::predict(logit_mod, type = "response")
+pred_class <- ifelse(pred_prob >= 0.5, 1, 0)
+table(Actual = analysis_df$high_growth, Predicted = pred_class)
+mean(pred_class == analysis_df$high_growth)
+```
 
 ## 7. Lower vs. higher initial income
 
@@ -122,3 +144,8 @@ legend(x = "bottomright",
 ```
 
 **Interpretation.** The two lines are both close to flat: slightly upward for higher-income countries (slope 0.15) and slightly downward for lower-income countries (slope -0.04). There is no clear sign that education spending matters more in poorer countries.
+
+##8. Correlation Test
+```{r}
+stats::cor.test(analysis_df$edu_pct_gdp, analysis_df$growth_pc)
+```
