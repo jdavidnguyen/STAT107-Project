@@ -99,3 +99,32 @@ clean_dataset_batch <- function(file_paths,
   names(out) <- names(file_paths)
   return(out)
 }
+
+#' Select country identifier and a range of year columns from wide data
+#'
+#' @param df A data.frame containing `REF_AREA` and `X`-prefixed year columns.
+#' @param start_year First year in the range (default 2010).
+#' @param end_year Last year in the range (default 2025).
+#' @param rename_ref_to_code Logical; if TRUE, renames `REF_AREA` to `Code`.
+#'
+#' @return A data.frame with `REF_AREA` (or `Code`) and requested year columns.
+select_country_years <- function(df,
+                                 start_year = 2010,
+                                 end_year = 2025,
+                                 rename_ref_to_code = FALSE) {
+  years <- seq(start_year, end_year)
+  x_cols <- paste0("X", years)
+  
+  missing_cols <- setdiff(x_cols, names(df))
+  if (length(missing_cols) > 0) {
+    stop("Missing expected year columns: ", paste(missing_cols, collapse = ", "))
+  }
+  
+  out <- dplyr::select(df, REF_AREA, dplyr::all_of(x_cols))
+  
+  if (rename_ref_to_code) {
+    names(out)[names(out) == "REF_AREA"] <- "Code"
+  }
+  
+  return(out)
+}

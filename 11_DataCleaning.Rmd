@@ -24,37 +24,46 @@ source("01_funct_DataCleaning.R")
 * `WB_country_metadata.csv`: the region of each country
 
 ```{r read}
-edu_raw    <- read.csv("data/WB_WDI_SE_XPD_TOTL_GD_ZS_WIDEF.csv")
-gdp_raw    <- read_wb("data/WB_GDP_per_capita.csv")
-invest_raw <- read_wb("data/WB_investment_pct_gdp.csv")
-pop_raw    <- read_wb("data/WB_population_growth.csv")
-meta       <- read.csv("data/WB_country_metadata.csv")
+edu_raw  <- read.csv("WB_WDI_SE_XPD_TOTL_GD_ZS_WIDEF.csv", stringsAsFactors = FALSE)
+gdp_raw  <- read.csv("WB_GDP_per_capita.csv", skip = 4, stringsAsFactors = FALSE)
+inv_raw  <- read.csv("WB_investment_pct_gdp.csv", skip = 4, stringsAsFactors = FALSE)
+pop_raw  <- read.csv("WB_population_growth.csv", skip = 4, stringsAsFactors = FALSE)
+meta_raw <- read.csv("WB_country_metadata.csv", stringsAsFactors = FALSE)
 
 dim(edu_raw)
 dim(gdp_raw)
+dim(inv_raw)
+dim(pop_raw)
+dim(meta_raw)
 ```
 
 ```{r}
+source("00_requirements.R")
 source("01_funct_DataCleaning.R")
 
-# Replace the right-hand paths and left-hand names with your actual 10 CSV files
-new_11_csv_paths <- c(
-  new_ds_01 = "XX-education-expenditure-Education expenditure.csv",
+# Existing World Bank datasets (in project root)
+edu_raw  <- read.csv("WB_WDI_SE_XPD_TOTL_GD_ZS_WIDEF.csv", stringsAsFactors = FALSE)
+gdp_raw  <- read.csv("WB_GDP_per_capita.csv", skip = 4, stringsAsFactors = FALSE)
+inv_raw  <- read.csv("WB_investment_pct_gdp.csv", skip = 4, stringsAsFactors = FALSE)
+pop_raw  <- read.csv("WB_population_growth.csv", skip = 4, stringsAsFactors = FALSE)
+meta_raw <- read.csv("WB_country_metadata.csv", stringsAsFactors = FALSE)
+
+# New datasets (only include files that exist in the folder; move EdStatsData.csv here first if using it)
+new_file_paths <- c(
+  new_ds_01 = "3ha7ok.xlsx",
   new_ds_02 = "Proportion of GDP.csv",
   new_ds_03 = "WORLD-2026.xlsx",
   new_ds_04 = "mi_global indicators_socioeconomic-indicators_worldwide_usd_en_2026-12-6_23-18-36.csv",
   new_ds_05 = "expenditure_on_higher_education_per_student_worldwide_in_2023_by_selected_country_in_1000_u.s._dollars.csv",
   new_ds_06 = "education-spending-by-country-2026.csv",
   new_ds_07 = "education_expenditure_gdp_ranking_2020.csv",
-  new_ds_08 = "EdStatsData.csv",
-  new_ds_09 = "data_finance_hero.csv",
-  new_ds_10 = "Comparing Education Expenditure.csv",
-  new_ds_11 = "tabn106_10.csv",
-  new_ds_12 = "GDPC1.csv"
+  new_ds_08 = "data_finance_hero.csv",
+  new_ds_09 = "Comparing Education Expenditure.csv",
+  new_ds_10 = "tabn106_10.csv",
+  new_ds_11 = "GDPC1.csv"
 )
 
-# Keeps the 8 existing dataset objects untouched while creating `new_12_datasets`
-new_12_datasets <- clean_new_csv_batch(csv_paths = new_12_csv_paths)
+new_datasets <- clean_dataset_batch(file_paths = new_file_paths)
 ```
 
 ## 2. Keep only real countries
@@ -64,10 +73,31 @@ no region, so we keep only the rows that have a region. We also keep only countr
 that are in the education spending file.
 
 ```{r countries}
-meta  <- filter(meta, Region != "")
-codes <- meta[["Country.Code"]]
-codes <- codes[codes %in% edu_raw[["REF_AREA"]]]
-length(codes)   # number of countries
+source("01_funct_DataCleaning.R")
+
+edu <- edu_raw %>%
+  dplyr::filter(REF_AREA %in% codes) %>%
+  dplyr::arrange(REF_AREA) %>%
+  select_country_years(start_year = 2010, end_year = 2025, rename_ref_to_code = TRUE)
+
+gdp <- gdp_raw %>%
+  dplyr::filter(Country.Code %in% codes) %>%
+  dplyr::arrange(Country.Code) %>%
+  dplyr::select(Country.Code, X2010, X2019)
+
+invest <- inv_raw %>%
+  dplyr::filter(Country.Code %in% codes) %>%
+  dplyr::arrange(Country.Code) %>%
+  dplyr::select(Country.Code, X2010:X2019)
+
+pop <- pop_raw %>%
+  dplyr::filter(Country.Code %in% codes) %>%
+  dplyr::arrange(Country.Code) %>%
+  dplyr::select(Country.Code, X2010:X2019)
+
+sum(edu[["Code"]] != gdp[["Country.Code"]])
+sum(edu[["Code"]] != invest[["Country.Code"]])
+sum(edu[["Code"]] != pop[["Country.Code"]])
 ```
 
 We keep the same countries in every file, sorted by country code, so that row 1 is
@@ -82,17 +112,17 @@ edu <- edu_raw %>%
 gdp <- gdp_raw %>%
   filter(Country.Code %in% codes) %>%
   arrange(Country.Code) %>%
-  select(Country.Code, X2010, X2019)
+  select(Country.Code, X1970, X2025)
 
-invest <- invest_raw %>%
+invest <- inv_raw %>%
   filter(Country.Code %in% codes) %>%
   arrange(Country.Code) %>%
-  select(Country.Code, X2010:X2019)
+  select(Country.Code, X1970:X2025)
 
 pop <- pop_raw %>%
   filter(Country.Code %in% codes) %>%
   arrange(Country.Code) %>%
-  select(Country.Code, X2010:X2019)
+  select(Country.Code, X1970:X2025)
 
 ## Check: the countries are in the same order in every file (0 = no differences)
 sum(edu[["Code"]] != gdp[["Country.Code"]])
