@@ -25,15 +25,13 @@ make_data_long <- function(wide_df) {
 
 #' Load and clean a single CSV dataset
 #'
-#' Reads a CSV file using a relative path, checks optional column filtering and
-#' missing-value removal, and attaches a `source_dataset` label.
+#' Reads a CSV file via a relative path, checks optional column filtering and
+#' missing-value removal, and attaches a `source_dataset` column.
 #'
-#' @param file_path Character string giving the relative path to the CSV file
-#'   (for example, "data/city_a.csv").
-#' @param dataset_label Character string identifying this dataset in
-#'   `source_dataset` and in the returned list.
-#' @param keep_cols Optional character vector of column names to retain.
-#' @param drop_na_cols Optional character vector of column names checked for NA.
+#' @param file_path Character string with the relative path to the CSV file.
+#' @param dataset_label Character string used in `source_dataset` and list names.
+#' @param keep_cols Optional character vector of column names to keep.
+#' @param drop_na_cols Optional character vector of columns checked for NA.
 #'
 #' @return A cleaned data.frame with a `source_dataset` column.
 load_clean_csv <- function(file_path,
@@ -44,7 +42,7 @@ load_clean_csv <- function(file_path,
     stop("CSV file not found: ", file_path)
   }
   
-  # Read CSV with a clear, reproducible call
+  # Standard CSV read using a relative project path
   df <- utils::read.csv(file_path, stringsAsFactors = FALSE)
   
   # Keep only requested columns if specified
@@ -59,7 +57,7 @@ load_clean_csv <- function(file_path,
     df <- df[, keep_cols, drop = FALSE]
   }
   
-  # Drop rows with missing values in specified columns
+  # Remove rows with NA in key columns if specified
   if (!is.null(drop_na_cols)) {
     missing_na_cols <- setdiff(drop_na_cols, names(df))
     if (length(missing_na_cols) > 0) {
@@ -68,7 +66,8 @@ load_clean_csv <- function(file_path,
         paste(missing_na_cols, collapse = ", ")
       )
     }
-    df <- df[stats::complete.cases(df[, drop_na_cols, drop = FALSE]), , drop = FALSE]
+    complete_rows <- stats::complete.cases(df[, drop_na_cols, drop = FALSE])
+    df <- df[complete_rows, , drop = FALSE]
   }
   
   df$source_dataset <- dataset_label
@@ -77,22 +76,21 @@ load_clean_csv <- function(file_path,
   return(df)
 }
 
-#' Load and clean multiple CSV datasets from a named path vector
+#' Clean a batch of new CSV datasets into a named list
 #'
-#' @param csv_paths Named character vector where names are dataset labels and
-#'   values are relative paths to CSV files.
-#' @param keep_cols Optional character vector of column names to retain.
-#' @param drop_na_cols Optional character vector of column names checked for NA.
+#' @param csv_paths Named character vector of relative CSV file paths.
+#' @param keep_cols Optional character vector of column names to keep.
+#' @param drop_na_cols Optional character vector of columns checked for NA.
 #'
 #' @return A named list of cleaned data.frame objects.
-clean_multiple_csvs <- function(csv_paths,
+clean_new_csv_batch <- function(csv_paths,
                                 keep_cols = NULL,
                                 drop_na_cols = NULL) {
   if (is.null(names(csv_paths)) || any(names(csv_paths) == "")) {
     stop("`csv_paths` must be a named character vector.")
   }
   
-  out <- lapply(names(csv_paths), function(label) {
+  cleaned_batch <- lapply(names(csv_paths), function(label) {
     load_clean_csv(
       file_path = csv_paths[[label]],
       dataset_label = label,
@@ -101,6 +99,6 @@ clean_multiple_csvs <- function(csv_paths,
     )
   })
   
-  names(out) <- names(csv_paths)
-  return(out)
+  names(cleaned_batch) <- names(csv_paths)
+  return(cleaned_batch)
 }
