@@ -34,6 +34,29 @@ dim(edu_raw)
 dim(gdp_raw)
 ```
 
+```{r}
+source("01_funct_DataCleaning.R")
+
+# Replace the right-hand paths and left-hand names with your actual 10 CSV files
+new_11_csv_paths <- c(
+  new_ds_01 = "XX-education-expenditure-Education expenditure.csv",
+  new_ds_02 = "Proportion of GDP.csv",
+  new_ds_03 = "WORLD-2026.xlsx",
+  new_ds_04 = "mi_global indicators_socioeconomic-indicators_worldwide_usd_en_2026-12-6_23-18-36.csv",
+  new_ds_05 = "expenditure_on_higher_education_per_student_worldwide_in_2023_by_selected_country_in_1000_u.s._dollars.csv",
+  new_ds_06 = "education-spending-by-country-2026.csv",
+  new_ds_07 = "education_expenditure_gdp_ranking_2020.csv",
+  new_ds_08 = "EdStatsData.csv",
+  new_ds_09 = "data_finance_hero.csv",
+  new_ds_10 = "Comparing Education Expenditure.csv",
+  new_ds_11 = "tabn106_10.csv",
+  new_ds_12 = "GDPC1.csv"
+)
+
+# Keeps the 8 existing dataset objects untouched while creating `new_12_datasets`
+new_12_datasets <- clean_new_csv_batch(csv_paths = new_12_csv_paths)
+```
+
 ## 2. Keep only real countries
 
 Some rows are groups of countries, such as "World" or "Euro area". These rows have

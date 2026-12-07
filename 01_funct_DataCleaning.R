@@ -6,44 +6,41 @@ select_country_years <- function(raw_df) {
   return(clean_df)
 }
 
-
-make_data_long <- function(wide_df) {
-  long_df <- wide_df %>%
-    pivot_longer(
-      cols = `1970`:`2025`,
-      names_to = "Year",
-      values_to = "Edu_Expenditure_Pct_GDP"
-    ) %>%
-    mutate(
-      Year = as.integer(Year),
-      Edu_Expenditure_Pct_GDP = as.numeric(Edu_Expenditure_Pct_GDP)
-    ) %>%
-    filter(!is.na(Edu_Expenditure_Pct_GDP))
-  
-  return(long_df)
-}
-
-#' Load and clean a single CSV dataset
+#' Load and clean a single CSV or Excel dataset
 #'
-#' Reads a CSV file via a relative path, checks optional column filtering and
-#' missing-value removal, and attaches a `source_dataset` column.
+#' Reads a .csv file via read.csv() or a .xlsx file via readxl::read_excel(),
+#' checks optional column selection and missing-value filtering, and attaches a
+#' `source_dataset` label.
 #'
-#' @param file_path Character string with the relative path to the CSV file.
-#' @param dataset_label Character string used in `source_dataset` and list names.
+#' @param file_path Relative path to a .csv or .xlsx file.
+#' @param dataset_label Dataset label stored in `source_dataset` and list names.
 #' @param keep_cols Optional character vector of column names to keep.
-#' @param drop_na_cols Optional character vector of columns checked for NA.
+#' @param drop_na_cols Optional character vector of column names checked for NA.
+#' @param sheet Sheet name or number for .xlsx files (default 1).
 #'
-#' @return A cleaned data.frame with a `source_dataset` column.
-load_clean_csv <- function(file_path,
-                           dataset_label,
-                           keep_cols = NULL,
-                           drop_na_cols = NULL) {
+#' @return A data.frame with a `source_dataset` column.
+load_clean_dataset <- function(file_path,
+                               dataset_label,
+                               keep_cols = NULL,
+                               drop_na_cols = NULL,
+                               sheet = 1) {
   if (!file.exists(file_path)) {
-    stop("CSV file not found: ", file_path)
+    stop("File not found: ", file_path)
   }
   
-  # Standard CSV read using a relative project path
-  df <- utils::read.csv(file_path, stringsAsFactors = FALSE)
+  ext <- tolower(tools::file_ext(file_path))
+  
+  # Read CSV files with read.csv() and Excel files with readxl::read_excel()
+  if (ext == "csv") {
+    df <- utils::read.csv(file_path, stringsAsFactors = FALSE)
+  } else if (ext == "xlsx") {
+    if (!requireNamespace("readxl", quietly = TRUE)) {
+      stop("Package 'readxl' is required to read .xlsx files. Add it to 00_requirements.R.")
+    }
+    df <- as.data.frame(readxl::read_excel(file_path, sheet = sheet))
+  } else {
+    stop("Unsupported file extension '.", ext, "' for file: ", file_path)
+  }
   
   # Keep only requested columns if specified
   if (!is.null(keep_cols)) {
@@ -57,7 +54,7 @@ load_clean_csv <- function(file_path,
     df <- df[, keep_cols, drop = FALSE]
   }
   
-  # Remove rows with NA in key columns if specified
+  # Drop rows with missing values in specified columns if requested
   if (!is.null(drop_na_cols)) {
     missing_na_cols <- setdiff(drop_na_cols, names(df))
     if (length(missing_na_cols) > 0) {
@@ -76,29 +73,29 @@ load_clean_csv <- function(file_path,
   return(df)
 }
 
-#' Clean a batch of new CSV datasets into a named list
+#' Load and clean a named vector of CSV and/or Excel file paths
 #'
-#' @param csv_paths Named character vector of relative CSV file paths.
+#' @param file_paths Named character vector of relative file paths.
 #' @param keep_cols Optional character vector of column names to keep.
 #' @param drop_na_cols Optional character vector of columns checked for NA.
 #'
 #' @return A named list of cleaned data.frame objects.
-clean_new_csv_batch <- function(csv_paths,
+clean_dataset_batch <- function(file_paths,
                                 keep_cols = NULL,
                                 drop_na_cols = NULL) {
-  if (is.null(names(csv_paths)) || any(names(csv_paths) == "")) {
-    stop("`csv_paths` must be a named character vector.")
+  if (is.null(names(file_paths)) || any(names(file_paths) == "")) {
+    stop("`file_paths` must be a named character vector.")
   }
   
-  cleaned_batch <- lapply(names(csv_paths), function(label) {
-    load_clean_csv(
-      file_path = csv_paths[[label]],
+  out <- lapply(names(file_paths), function(label) {
+    load_clean_dataset(
+      file_path = file_paths[[label]],
       dataset_label = label,
       keep_cols = keep_cols,
       drop_na_cols = drop_na_cols
     )
   })
   
-  names(cleaned_batch) <- names(csv_paths)
-  return(cleaned_batch)
+  names(out) <- names(file_paths)
+  return(out)
 }
